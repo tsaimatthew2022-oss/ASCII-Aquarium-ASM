@@ -30,24 +30,24 @@ $env:IRVINE_HOME = 'C:\Irvine'
 
 ## 模組分工與 PR
 
-接受 GitHub 的協作者邀請後，可以複製這個倉庫並從 `main` 建立自己的功能分支。以下以負責繪圖模組的組員為例。
+組員 A 負責繪圖，B 負責滑鼠釣魚，C 負責視窗物理。三條遠端分支共用同一份可執行的魚缸。接受協作者邀請後，第一次下載專案的組員 A 可執行以下指令。
 
 ```powershell
 git clone https://github.com/tsaimatthew2022-oss/ASCII-Aquarium-ASM.git
 cd ASCII-Aquarium-ASM
-git switch -c feat/render-engine
+git switch --track origin/feat/render-engine
 ```
 
-完成修改並提交後，執行 `git push -u origin feat/render-engine`，再到 GitHub 對 `main` 開 Pull Request。其他組員可用下表各自的分支名稱。
+組員 B 將最後一行改為 `git switch --track origin/feat/fishing-mouse`，組員 C 使用 `git switch --track origin/feat/window-physics`。已有本機分支的組員可直接執行 `git switch 分支名稱`。修改並提交後執行 `git push`，從自己的分支向 `main` 開 Pull Request。
 
-| 路徑 | 負責內容 | 建議分支 |
+| 路徑 | 負責內容 | 分支用途 |
 | --- | --- | --- |
 | `include/aquarium.inc` | 共用常數、結構、程序原型與跨模組資料宣告 | 共用介面隨相關功能一起審查 |
-| `src/main.asm` | 進入點、主控台設定、遊戲迴圈、離開時還原 | `feat/game-loop` |
-| `src/render.asm` | 依視窗配置畫面緩衝區，繪製水波、水草、海床與狀態列，整幀輸出 | `feat/render-engine` |
-| `src/fish_ai.asm` | 魚群、邊界反彈、索餌、飼料生命週期與水流位移 | `feat/fish-ai` |
-| `src/fishing.asm` | 滑鼠與鍵盤事件、魚線繪製、咬鉤、角力與收線計分 | `feat/fishing-mouse` |
-| `src/win_physics.asm` | 可見視窗座標、尺寸與桌面位移偵測，更新缸壁與水流 | `feat/window-physics` |
+| `src/main.asm` | 進入點、主控台設定、遊戲迴圈、離開時還原 | 修改主迴圈時可另開 `feat/game-loop` |
+| `src/render.asm` | A 負責畫面緩衝區、水波、水草、海床與狀態列的整幀繪製 | `feat/render-engine` |
+| `src/fish_ai.asm` | 魚群、邊界反彈、索餌、飼料生命週期與水流位移 | 修改魚群邏輯時可另開 `feat/fish-ai` |
+| `src/fishing.asm` | B 負責滑鼠與鍵盤事件、魚線繪製、咬鉤、角力與收線計分 | `feat/fishing-mouse` |
+| `src/win_physics.asm` | C 負責可見視窗座標、尺寸與桌面位移偵測，更新缸壁與水流 | `feat/window-physics` |
 
 以能組譯執行的版本作為 `main` 基準。組員從同一基準開功能分支，每個 PR 說明負責的模組、操作方式和測試結果。共用資料由一個模組定義，其他模組透過標頭中的 `EXTERNDEF` 存取。跨模組程序變更時，一併更新 `PROTO` 和呼叫端。只有 `main.asm` 使用 `END main`。
 
