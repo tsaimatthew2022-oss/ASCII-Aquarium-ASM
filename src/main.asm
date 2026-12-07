@@ -1,0 +1,90 @@
+INCLUDE Irvine32.inc
+INCLUDE aquarium.inc
+
+.data
+tick DWORD 0
+paused BYTE 0
+cursorOff CONSOLE_CURSOR_INFO <25,0>
+errorMsg BYTE "ASCII Quarium needs an interactive Windows console.",13,10
+ERROR_LEN EQU ($ - errorMsg)
+
+.data?
+consoleIn DWORD ?
+tankOut DWORD ?
+originalOut DWORD ?
+originalMode DWORD ?
+ioCount DWORD ?
+screenInfo CONSOLE_SCREEN_BUFFER_INFO <>
+
+.code
+main PROC
+    INVOKE GetStdHandle,STD_INPUT_HANDLE
+    mov consoleIn,eax
+    INVOKE GetConsoleMode,consoleIn,ADDR originalMode
+    test eax,eax
+    jz failed
+    INVOKE GetStdHandle,STD_OUTPUT_HANDLE
+    mov originalOut,eax
+    INVOKE GetConsoleScreenBufferInfo,originalOut,ADDR screenInfo
+    test eax,eax
+    jz failed
+    INVOKE CreateConsoleScreenBuffer,GENERIC_READ OR GENERIC_WRITE,
+        FILE_SHARE_READ OR FILE_SHARE_WRITE,0,1,0
+    cmp eax,INVALID_HANDLE_VALUE
+    je failed
+    mov tankOut,eax
+    ; Extended flags turn off Quick Edit so the console delivers mouse events.
+    mov eax,originalMode
+    and eax,NOT 40h
+    or eax,80h OR ENABLE_MOUSE_INPUT OR ENABLE_WINDOW_INPUT
+    INVOKE SetConsoleMode,consoleIn,eax
+    test eax,eax
+    jz closeFailed
+    INVOKE SetConsoleCursorInfo,tankOut,ADDR cursorOff
+    call UpdateWindow
+    test eax,eax
+    jz restoreMode
+    call Render
+    test eax,eax
+    jz restoreMode
+    INVOKE SetConsoleActiveScreenBuffer,tankOut
+    test eax,eax
+    jz restoreMode
+animate:
+    INVOKE Sleep,FRAME_MS
+    call UpdateWindow
+    test eax,eax
+    jz restoreFailed
+    call PollKeys
+    cmp eax,1
+    je finished
+    test eax,eax
+    jnz restoreFailed
+    .IF paused == 0 && playable != 0
+        inc tick
+        call AdvanceFood
+        call AdvanceRod
+        call AdvanceFish
+    .ENDIF
+    call Render
+    test eax,eax
+    jnz animate
+restoreFailed:
+    INVOKE SetConsoleActiveScreenBuffer,originalOut
+restoreMode:
+    INVOKE SetConsoleMode,consoleIn,originalMode
+closeFailed:
+    call FreeFrame
+    INVOKE CloseHandle,tankOut
+failed:
+    INVOKE GetStdHandle,STD_ERROR_HANDLE
+    INVOKE WriteFile,eax,ADDR errorMsg,ERROR_LEN,ADDR ioCount,0
+    INVOKE ExitProcess,1
+finished:
+    INVOKE SetConsoleActiveScreenBuffer,originalOut
+    INVOKE SetConsoleMode,consoleIn,originalMode
+    call FreeFrame
+    INVOKE CloseHandle,tankOut
+    INVOKE ExitProcess,0
+main ENDP
+END main
