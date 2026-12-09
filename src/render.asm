@@ -155,9 +155,15 @@ waterAndSand:
     inc edi
     cmp edi,rightEdge
     jbe waterAndSand
-    mov esi,OFFSET kelpA
+       mov esi,OFFSET kelpA
     mov ebx,OFFSET kelpB
-    test tick,8
+
+    mov eax,8                 ; Normal speed
+    .IF swellTicks != 0
+        mov eax,2             ; Faster during shaking
+    .ENDIF
+
+    test tick,eax
     jz placeKelp
     xchg esi,ebx
 placeKelp:
