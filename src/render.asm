@@ -223,6 +223,19 @@ bubbleLoop:
     mov ecx,72
     div ecx
     add ebx,eax
+
+    ; Shift bubbles horizontally with the water current.
+    mov edx,surgeX
+    imul edx,3
+    add ebx,edx
+
+    ; Keep bubbles inside the tank.
+    .IF SDWORD PTR ebx < 1
+        mov ebx,1
+    .ELSEIF ebx > rightEdge
+        mov ebx,rightEdge
+    .ENDIF
+
     mov eax,floorY
     sub eax,4
     imul eax,edi
