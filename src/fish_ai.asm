@@ -10,6 +10,18 @@ minnowR BYTE "><(((o>",0,0
 minnowL BYTE "<o)))><",0,0
 tetraR  BYTE "  __",0,"><_o>",0,0
 tetraL  BYTE " __",0,"<o_><",0,0
+; Dizzy artwork: same dimensions, only the eyes change.
+angelDizzyR BYTE "    /\",0,"|\_/  \__",0,"| >))) x >",0,"|/ \___/",0,0
+angelDizzyL BYTE "    /\",0," __/  \_/|",0,"< x (((< |",0,"  \___/ \|",0,0
+
+stripeDizzyR BYTE "     __",0,"|\__/  '-.",0,"| >==  x _>",0,"|/  '---'",0,0
+stripeDizzyL BYTE "    __",0," .-'  \__/|",0,"<_ x  ==< |",0,"  '---'  \|",0,0
+
+minnowDizzyR BYTE "><(((x>",0,0
+minnowDizzyL BYTE "<x)))><",0,0
+
+tetraDizzyR BYTE "  __",0,"><_x>",0,0
+tetraDizzyL BYTE " __",0,"<x_><",0,0
 
 ; x, lane, heading, speed, delay, width, color, art, mouth row, height, start row
 school FishState <7,3,1,3,3,10,14, OFFSET angelL, OFFSET angelR,2,4,3>
@@ -51,6 +63,27 @@ fishLoop:
     jg fishFacing
     mov edx,[esi].FishState.leftArt
 fishFacing:
+    ; Select dizzy artwork while the water is disturbed.
+    .IF swellTicks != 0
+        .IF edx == OFFSET angelR
+            mov edx,OFFSET angelDizzyR
+        .ELSEIF edx == OFFSET angelL
+            mov edx,OFFSET angelDizzyL
+        .ELSEIF edx == OFFSET stripeR
+            mov edx,OFFSET stripeDizzyR
+        .ELSEIF edx == OFFSET stripeL
+            mov edx,OFFSET stripeDizzyL
+        .ELSEIF edx == OFFSET minnowR
+            mov edx,OFFSET minnowDizzyR
+        .ELSEIF edx == OFFSET minnowL
+            mov edx,OFFSET minnowDizzyL
+        .ELSEIF edx == OFFSET tetraR
+            mov edx,OFFSET tetraDizzyR
+        .ELSEIF edx == OFFSET tetraL
+            mov edx,OFFSET tetraDizzyL
+        .ENDIF
+    .ENDIF
+
     mov eax,[esi].FishState.swimY
     ; On retrieval the upper rows of a tall fish emerge from the water.
 clipAtSurface:
