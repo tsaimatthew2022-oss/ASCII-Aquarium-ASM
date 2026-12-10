@@ -4,10 +4,11 @@ INCLUDE aquarium.inc
 .data
 readyText  BYTE "Aim + click to cast | RMB feed",0,0
 castText   BYTE "Line out | Click/R to reel",0,0
-biteText   BYTE "BITE! Click/R to hook",0,0
+biteText   BYTE "BITE! Click/R to pull",0,0
 pullText   BYTE "PULL! Click/R once",0,0
 holdText   BYTE "Good pull! Wait for next PULL",0,0
-slackText  BYTE "SLACK - let the fish pull",0,0
+slackText  BYTE "SLACK - wait or tap to queue",0,0
+queuedText BYTE "Pull queued for next PULL",0,0
 reelText   BYTE "Reeling in...",0,0
 landedText BYTE "Fish landed! | Click/R to cast",0,0
 emptyText  BYTE "Empty hook | Click/R to cast",0,0
@@ -28,7 +29,7 @@ heldKeys BYTE 256 DUP(?)
 mouseButtons DWORD ?
 fightAge DWORD ?
 pullCount DWORD ?
-mistakes DWORD ?
+pullQueued DWORD ?
 pulled DWORD ?
 
 .code
@@ -82,6 +83,25 @@ EscapeFish PROC
     ret
 EscapeFish ENDP
 
+; Apply one pull in the current window. The third starts automatic retrieval.
+PullFish PROC
+    mov pulled,1
+    mov eax,pullCount
+    mov BYTE PTR tugMeter[eax+1],'#'
+    inc pullCount
+    .IF pullCount == 3
+        mov rodState,REELING
+        mov rodNotice,OFFSET reelText
+    .ELSE
+        .IF hookY > WATER_TOP
+            dec hookY
+            INVOKE SwimTo,hooked,rodX,hookY,1
+        .ENDIF
+        mov rodNotice,OFFSET holdText
+    .ENDIF
+    ret
+PullFish ENDP
+
 UseRod PROC
     .IF rodState == ROD_READY
         mov rodState,LINE_OUT
@@ -91,38 +111,21 @@ UseRod PROC
         mov rodState,TUGGING
         mov fightAge,0
         mov pullCount,0
-        mov mistakes,0
-        mov pulled,0
+        mov pullQueued,0
         mov WORD PTR tugMeter[1],2D2Dh
         mov BYTE PTR tugMeter[3],'-'
-        mov rodNotice,OFFSET pullText
+        call PullFish
     .ELSEIF rodState == TUGGING
-        test fightAge,8
-        jnz badPull
-        .IF pulled == 0
-            mov pulled,1
-            mov eax,pullCount
-            mov BYTE PTR tugMeter[eax+1],'#'
-            inc pullCount
-            .IF pullCount == 3
-                jmp startReel
-            .ENDIF
-            .IF hookY > WATER_TOP
-                dec hookY
-                INVOKE SwimTo,hooked,rodX,hookY,1
-            .ENDIF
-            mov rodNotice,OFFSET holdText
+        test fightAge,8             ; second half of each cycle is slack
+        .IF !ZERO?
+            mov pullQueued,1
+            mov rodNotice,OFFSET queuedText
+        .ELSEIF pulled == 0
+            call PullFish
         .ENDIF
     .ELSEIF rodState == LINE_OUT
-startReel:
         mov rodState,REELING
         mov rodNotice,OFFSET reelText
-    .ENDIF
-    ret
-badPull:
-    inc mistakes
-    .IF mistakes >= 2
-        call EscapeFish
     .ENDIF
     ret
 UseRod ENDP
@@ -139,10 +142,15 @@ AdvanceRod PROC USES esi
             .IF eax == 0
                 mov pulled,0
                 mov rodNotice,OFFSET pullText
+                .IF pullQueued != 0
+                    mov pullQueued,0
+                    call PullFish
+                    ret
+                .ENDIF
             .ELSEIF eax == 8
                 mov rodNotice,OFFSET slackText
                 mov eax,hookLimit
-                .IF hookY < eax
+                .IF pulled == 0 && hookY < eax
                     inc hookY
                     INVOKE SwimTo,hooked,rodX,hookY,1
                 .ENDIF
@@ -194,7 +202,15 @@ HandleMouse PROC USES ebx edi
     sub edi,viewLeft
     movsx edx,keyRecord.Event.dwMousePosition.Y
     sub edx,viewTop
-    .IF edi < 1 || edi > rightEdge || edx < 1 || edx > floorY
+    mov ecx,floorY
+    inc ecx                     ; the prompts are on the row below the water
+    .IF edi < 1 || edi > rightEdge || edx < 1 || edx > ecx
+        ret
+    .ENDIF
+    .IF edx == ecx
+        .IF rodState != ROD_READY && (ebx & 1)
+            call UseRod
+        .ENDIF
         ret
     .ENDIF
     .IF rodState == ROD_READY
