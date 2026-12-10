@@ -8,6 +8,7 @@ stone BYTE "   __",0," _/  \_",0,"/______\",0,0
 crabA BYTE "\/ o o \/",0," /(_^_)\",0,0
 crabB BYTE "\/ o o \/",0," \(_^_)/",0,0
 wavePattern BYTE "_.-~~-._"
+swellPattern BYTE  "^~^^~^~~" 
 sandPattern BYTE ".  ,..  '  .  , "
 SAND_LEN EQU ($ - sandPattern)
 bubbleCols   BYTE 15,15,15, 39,39, 61,61,61
@@ -130,8 +131,15 @@ tankWalls:
 waterAndSand:
     mov eax,esi
     and eax,7
-    movzx eax,wavePattern[eax]
-    or eax,00090000h
+
+    .IF swellTicks != 0
+        movzx eax,swellPattern[eax]
+        or eax,000B0000h
+    .ELSE
+        movzx eax,wavePattern[eax]
+        or eax,00090000h
+    .ENDIF
+
     mov edx,frame
     add edx,stride
     mov [edx+edi*4],eax
