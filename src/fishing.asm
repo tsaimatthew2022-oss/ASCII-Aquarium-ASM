@@ -275,6 +275,8 @@ nextEvent:
     je quitKey
     .IF eax == 'C'
         call ToggleCollection
+    .ELSEIF eax == 'S'
+        call SaveGame             ; manual save, including while paused
     .ELSEIF eax == 20h
         xor paused,1
     .ELSEIF paused == 0 && playable != 0
@@ -322,4 +324,6 @@ PollKeys ENDP
 ; The implementation is separate, but compiled inside fishing.obj.
 ; This avoids changing the teammates' existing build.bat.
 INCLUDE collection.asm
+; Persistence source is included here so build.bat still assembles five modules.
+INCLUDE save_load.asm
 END

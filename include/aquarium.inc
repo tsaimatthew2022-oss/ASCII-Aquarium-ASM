@@ -78,10 +78,15 @@ TargetDistance PROTO, fish:PTR FishState, aimX:DWORD, aimY:DWORD
 FindFood PROTO, fish:PTR FishState
 SwimTo PROTO, fish:PTR FishState, aimX:DWORD, aimY:DWORD, attached:DWORD
 ApplyWaterMotion PROTO
+; Used when restoring growth artwork from the save file.
+GrowFish PROTO, fish:PTR FishState
 ; Collection source is included in fishing.asm (no build.bat changes needed).
 AddToCollection PROTO, fish:PTR FishState
 ToggleCollection PROTO
 DrawCollection PROTO
+; Save/load is included into the fishing object (not a sixth build module).
+SaveGame PROTO
+LoadGame PROTO
 DrawTackle PROTO
 UseRod PROTO
 AdvanceRod PROTO
