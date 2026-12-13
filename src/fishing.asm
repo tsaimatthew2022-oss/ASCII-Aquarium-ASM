@@ -172,6 +172,7 @@ AdvanceRod PROC USES esi
             mov rodNotice,OFFSET emptyText
             .IF esi != 0
                 inc catchCount
+                INVOKE AddToCollection,esi
                 mov [esi].FishState.awayTicks,112
                 mov hooked,0
                 mov rodNotice,OFFSET landedText
@@ -272,7 +273,9 @@ nextEvent:
     je quitKey
     cmp eax,'Q'
     je quitKey
-    .IF eax == 20h
+    .IF eax == 'C'
+        call ToggleCollection
+    .ELSEIF eax == 20h
         xor paused,1
     .ELSEIF paused == 0 && playable != 0
         .IF eax == 'F'
@@ -316,4 +319,7 @@ inputError:
     mov eax,-1
     ret
 PollKeys ENDP
+; The implementation is separate, but compiled inside fishing.obj.
+; This avoids changing the teammates' existing build.bat.
+INCLUDE collection.asm
 END

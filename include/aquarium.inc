@@ -32,6 +32,17 @@ FishState STRUCT
     artHeight  DWORD ?
     swimY      DWORD ?        ; actual top row, shared by drawing and collisions
     awayTicks  DWORD 0        ; time until a landed fish is replaced
+
+    ; Per-fish growth (stage 0=original, 1=medium, 2=large).
+    growthMeals DWORD 0       ; number of pellets eaten by this fish
+    growthStage DWORD 0
+
+    ; Original appearance is remembered on the first meal for respawn.
+    baseSpanX   DWORD 0
+    baseHeight  DWORD 0
+    baseMouth   DWORD 0
+    baseLeft    DWORD 0
+    baseRight   DWORD 0
 FishState ENDS
 
 Pellet STRUCT
@@ -48,6 +59,8 @@ EXTERNDEF surgeX:SDWORD, surgeY:SDWORD, swellTicks:DWORD
 EXTERNDEF frame:DWORD
 EXTERNDEF rodX:DWORD, hookY:DWORD, rodState:DWORD, hooked:DWORD
 EXTERNDEF rodNotice:DWORD, fedCount:DWORD, catchCount:DWORD
+; School array is owned by fish_ai.asm, used to identify a caught fish.
+EXTERNDEF school:FishState
 
 Stamp PROTO, art:PTR BYTE, col:DWORD, rowNum:DWORD, ink:DWORD
 DrawCount PROTO, amount:DWORD, col:DWORD
@@ -65,6 +78,10 @@ TargetDistance PROTO, fish:PTR FishState, aimX:DWORD, aimY:DWORD
 FindFood PROTO, fish:PTR FishState
 SwimTo PROTO, fish:PTR FishState, aimX:DWORD, aimY:DWORD, attached:DWORD
 ApplyWaterMotion PROTO
+; Collection source is included in fishing.asm (no build.bat changes needed).
+AddToCollection PROTO, fish:PTR FishState
+ToggleCollection PROTO
+DrawCollection PROTO
 DrawTackle PROTO
 UseRod PROTO
 AdvanceRod PROTO
