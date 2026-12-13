@@ -16,6 +16,7 @@ tankOut DWORD ?
 originalOut DWORD ?
 originalMode DWORD ?
 ioCount DWORD ?
+nextTick DWORD ?
 screenInfo CONSOLE_SCREEN_BUFFER_INFO <>
 
 .code
@@ -42,6 +43,7 @@ main PROC
     INVOKE SetConsoleMode,consoleIn,eax
     test eax,eax
     jz closeFailed
+    INVOKE SetConsoleMode,tankOut,0
     INVOKE SetConsoleCursorInfo,tankOut,ADDR cursorOff
     call UpdateWindow
     test eax,eax
@@ -55,16 +57,54 @@ main PROC
     INVOKE SetConsoleActiveScreenBuffer,tankOut
     test eax,eax
     jz restoreMode
+    INVOKE GetTickCount
+    add eax,FRAME_MS
+    mov nextTick,eax
 animate:
-    INVOKE Sleep,FRAME_MS
-    call UpdateWindow
-    test eax,eax
-    jz restoreFailed
+    INVOKE GetTickCount
+    mov ecx,nextTick
+    sub ecx,eax
+    .IF SDWORD PTR ecx > 0
+        push ecx
+        INVOKE WaitForSingleObject,consoleIn,ecx
+        pop ecx
+        .IF eax != 0 && eax != 102h
+            INVOKE Sleep,ecx
+        .ENDIF
+    .ENDIF
     call PollKeys
     cmp eax,1
     je finished
     test eax,eax
     jnz restoreFailed
+
+    INVOKE GetTickCount
+    mov ecx,eax
+    sub ecx,nextTick
+    .IF SDWORD PTR ecx < 0
+        call SyncViewport
+        test eax,eax
+        jz restoreFailed
+        .IF eax == 2
+            call Render
+            test eax,eax
+            jz restoreFailed
+        .ENDIF
+        jmp animate
+    .ENDIF
+
+    mov edx,nextTick
+    add edx,FRAME_MS
+    mov ecx,eax
+    sub ecx,edx
+    .IF SDWORD PTR ecx >= 0
+        lea edx,[eax+FRAME_MS]
+    .ENDIF
+    mov nextTick,edx
+
+    call UpdateWindow
+    test eax,eax
+    jz restoreFailed
     .IF paused == 0 && playable != 0
         inc tick
         call AdvanceFood

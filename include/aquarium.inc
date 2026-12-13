@@ -6,6 +6,8 @@ WriteConsoleOutputA PROTO, bufferHandle:DWORD, cells:PTR DWORD,
     dimensions:COORD, origin:COORD, region:PTR SMALL_RECT
 GetConsoleWindow PROTO
 GetWindowRect PROTO, hwnd:DWORD, rectangle:PTR DWORD
+WaitForSingleObject PROTO, objectHandle:DWORD, timeoutMs:DWORD
+GetTickCount PROTO
 
 MIN_COLS EQU 56
 MIN_ROWS EQU 18
@@ -55,7 +57,7 @@ Pellet ENDS
 EXTERNDEF tick:DWORD, paused:BYTE, consoleIn:DWORD, tankOut:DWORD
 EXTERNDEF viewW:DWORD, viewH:DWORD, viewLeft:DWORD, viewTop:DWORD
 EXTERNDEF rightEdge:DWORD, floorY:DWORD, hookLimit:DWORD, playable:DWORD
-EXTERNDEF surgeX:SDWORD, surgeY:SDWORD, swellTicks:DWORD
+EXTERNDEF surgeX:SDWORD, surgeY:SDWORD, swellTicks:DWORD, waveTilt:SDWORD, clearOverflow:DWORD
 EXTERNDEF frame:DWORD
 EXTERNDEF rodX:DWORD, hookY:DWORD, rodState:DWORD, hooked:DWORD
 EXTERNDEF rodNotice:DWORD, fedCount:DWORD, catchCount:DWORD
@@ -94,5 +96,6 @@ OnBite PROTO, fish:PTR FishState
 EscapeFish PROTO
 HandleMouse PROTO
 PollKeys PROTO
+SyncViewport PROTO
 UpdateWindow PROTO
 SampleWindowMotion PROTO

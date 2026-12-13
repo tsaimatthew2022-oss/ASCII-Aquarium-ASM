@@ -92,7 +92,7 @@ nextDigit:
 DrawCount ENDP
 
 DrawTank PROC USES esi edi ebx
-    LOCAL bed:DWORD, statusRow:DWORD, footer:DWORD, stride:DWORD
+    LOCAL bed:DWORD, statusRow:DWORD, footer:DWORD, stride:DWORD, tilt:SDWORD
     mov eax,viewW
     shl eax,2
     mov stride,eax
@@ -108,18 +108,19 @@ DrawTank PROC USES esi edi ebx
     mov edi,frame
     mov ebx,rightEdge
     inc ebx
+    shl ebx,2
     mov ecx,footer
 tankWalls:
     mov DWORD PTR [edi],0003007Ch
-    mov DWORD PTR [edi+ebx*4],0003007Ch
+    mov DWORD PTR [edi+ebx],0003007Ch
     add edi,stride
     loop tankWalls
     mov edi,frame
-    mov DWORD PTR [edi+ebx*4],000B002Bh
+    mov DWORD PTR [edi+ebx],000B002Bh
     mov edi,bed
     add edi,stride
     mov DWORD PTR [edi],0003002Bh
-    mov DWORD PTR [edi+ebx*4],0003002Bh
+    mov DWORD PTR [edi+ebx],0003002Bh
     INVOKE Stamp,ADDR topLine,0,0,11
     INVOKE Stamp,ADDR fedLabel,21,0,11
     INVOKE DrawCount,fedCount,25
@@ -127,6 +128,7 @@ tankWalls:
     INVOKE DrawCount,catchCount,43
     INVOKE Stamp,rodNotice,2,statusRow,14
 
+    ; --- Dynamic Physical Water Surface & Seabed ---
     mov esi,tick
     .IF swellTicks == 0
         shr esi,2
@@ -134,11 +136,28 @@ tankWalls:
     xor ebx,ebx
     mov edi,1
 waterAndSand:
+    ; 1. Calculate water height offset relative to tank center based on waveTilt
+    mov eax,rightEdge
+    shr eax,1
+    mov edx,edi
+    sub edx,eax
+    imul edx,waveTilt
+    mov ecx,rightEdge
+    inc ecx
+    mov eax,edx
+    cdq
+    idiv ecx
+    mov tilt,eax
+
+    ; 2. Combine swell/ripple wave profile with physical waveTilt slope
     mov edx,frame
     add edx,stride
-    mov eax,esi
+    mov ecx,edi
+    shl ecx,2
+    add edx,ecx                 ; edx points to Row 1, column edi
     .IF swellTicks != 0
         ; Keep the phase moving even while a drag resets swellTicks.
+        mov eax,esi
         and eax,15
         .IF swellTicks > 6
             movzx ecx,swellDepth[eax]
@@ -147,19 +166,56 @@ waterAndSand:
             movzx ecx,rippleDepth[eax]
             movzx eax,ripplePattern[eax]
         .ENDIF
-        imul ecx,stride
-        add edx,ecx
-        or eax,000B0000h
+        add ecx,tilt
+        .IF SDWORD PTR ecx < 0
+            .IF swellTicks > 6 && al == '~'
+                mov DWORD PTR [edx],000F005Eh   ; Bright white wave peak '^'
+            .ELSE
+                or eax,000F0000h
+                mov [edx],eax
+            .ENDIF
+            add edx,stride                      ; Deep blue water fill on Row 2
+            mov DWORD PTR [edx],0001007Eh
+        .ELSE
+            .IF SDWORD PTR ecx > 3
+                mov ecx,3
+            .ENDIF
+            .IF ecx == 0 && tilt < 0
+                mov ecx,edx
+                add ecx,stride
+                mov DWORD PTR [ecx],0001007Eh
+                xor ecx,ecx
+            .ENDIF
+            imul ecx,stride
+            add edx,ecx
+            or eax,000B0000h
+            mov [edx],eax
+        .ENDIF
     .ELSE
+        mov eax,esi
         and eax,7
         movzx eax,wavePattern[eax]
-        or eax,00090000h
+        .IF tilt < 0
+            mov DWORD PTR [edx],000B007Eh
+            add edx,stride
+            mov DWORD PTR [edx],0001007Eh
+        .ELSEIF tilt > 0
+            add edx,stride
+            or eax,00090000h
+            mov [edx],eax
+        .ELSE
+            or eax,00090000h
+            mov [edx],eax
+        .ENDIF
     .ENDIF
-    mov [edx+edi*4],eax
+
+    ; 3. Draw seabed sand
     movzx eax,sandPattern[ebx]
     or eax,00060000h
     mov edx,bed
-    mov [edx+edi*4],eax
+    mov ecx,edi
+    shl ecx,2
+    mov [edx+ecx],eax
     inc esi
     inc ebx
     .IF ebx == SAND_LEN
@@ -168,6 +224,7 @@ waterAndSand:
     inc edi
     cmp edi,rightEdge
     jbe waterAndSand
+
     mov esi,OFFSET kelpA
     mov ebx,OFFSET kelpB
     test tick,8
@@ -259,6 +316,7 @@ bubbleLoop:
     mov eax,ecx
     imul eax,viewW
     add eax,ebx
+    shl eax,2
     mov edx,0003002Eh          ; small, dim '.'
     cmp edi,5
     jb putBubble
@@ -268,7 +326,7 @@ bubbleLoop:
     mov edx,000B004Fh          ; large 'O'
 putBubble:
     mov ecx,frame
-    mov [ecx+eax*4],edx
+    mov [ecx+eax],edx
     inc esi
     cmp esi,BUBBLE_COUNT
     jb bubbleLoop
@@ -276,13 +334,21 @@ putBubble:
 DrawBubbles ENDP
 
 ; Keep the old allocation until a growing viewport's allocation succeeds.
-Render PROC USES edi ebx
+Render PROC USES esi edi ebx
+    LOCAL retries:DWORD, nowInfo:CONSOLE_SCREEN_BUFFER_INFO
+    mov retries,3
+renderPass:
     mov ebx,viewW
     imul ebx,viewH
+    .IF ebx == 0
+        mov eax,1
+        jmp renderDone
+    .ENDIF
     .IF ebx > capacity
         INVOKE GetProcessHeap
         mov frameHeap,eax
-        lea edx,[ebx*4]
+        mov edx,ebx
+        shl edx,2
         INVOKE HeapAlloc,frameHeap,0,edx
         test eax,eax
         jz renderDone
@@ -296,6 +362,39 @@ Render PROC USES edi ebx
     mov eax,00070020h
     cld
     rep stosd
+
+    ; Clear reflowed overflow rows below the viewport when scrollback is present.
+    .IF clearOverflow != 0
+        mov clearOverflow,0
+        INVOKE GetConsoleScreenBufferInfo,tankOut,ADDR nowInfo
+        .IF eax != 0
+            movzx ecx,nowInfo.dwSize.Y
+            movzx esi,nowInfo.dwSize.X
+            mov edx,viewTop
+            add edx,viewH
+            .IF edx < ecx && esi != 0
+                mov eax,viewW
+                mov frameSize.X,ax
+                mov targetRect.Left,0
+                .IF eax > esi
+                    mov eax,esi
+                .ENDIF
+                dec eax
+                mov targetRect.Right,ax
+                mov eax,viewH
+                mov frameSize.Y,ax
+                mov targetRect.Top,dx
+                add eax,edx
+                .IF eax > ecx
+                    mov eax,ecx
+                .ENDIF
+                dec eax
+                mov targetRect.Bottom,ax
+                INVOKE WriteConsoleOutputA,tankOut,frame,frameSize,zeroCoord,ADDR targetRect
+            .ENDIF
+        .ENDIF
+    .ENDIF
+
     .IF playable != 0
         call DrawTank
         call DrawBubbles
@@ -305,18 +404,60 @@ Render PROC USES edi ebx
     .ELSE
         INVOKE Stamp,ADDR sizeNotice,0,0,14
     .ENDIF
+
+    ; Re-check console dimensions right before output so a mid-frame shrink
+    ; never triggers conhost's out-of-bounds stride shearing.
+    INVOKE GetConsoleScreenBufferInfo,tankOut,ADDR nowInfo
+    test eax,eax
+    jz renderDone
+    movzx edx,nowInfo.srWindow.Left
+    movzx eax,nowInfo.srWindow.Right
+    sub eax,edx
+    inc eax
+    movzx esi,nowInfo.srWindow.Top
+    movzx ecx,nowInfo.srWindow.Bottom
+    sub ecx,esi
+    inc ecx
+    .IF eax != viewW || ecx != viewH || edx != viewLeft || esi != viewTop
+        .IF retries != 0
+            dec retries
+            call SyncViewport
+            test eax,eax
+            jz renderDone
+            jmp renderPass
+        .ENDIF
+    .ENDIF
+
+    movzx ecx,nowInfo.dwSize.X
+    .IF ecx <= edx
+        mov eax,1
+        jmp renderDone
+    .ENDIF
     mov eax,viewW
     mov frameSize.X,ax
-    mov edx,viewLeft
     mov targetRect.Left,dx
-    lea eax,[eax+edx-1]
+    add eax,edx
+    .IF eax > ecx
+        mov eax,ecx
+    .ENDIF
+    dec eax
     mov targetRect.Right,ax
+
+    movzx ecx,nowInfo.dwSize.Y
+    .IF ecx <= esi
+        mov eax,1
+        jmp renderDone
+    .ENDIF
     mov eax,viewH
     mov frameSize.Y,ax
-    mov edx,viewTop
-    mov targetRect.Top,dx
-    lea eax,[eax+edx-1]
+    mov targetRect.Top,si
+    add eax,esi
+    .IF eax > ecx
+        mov eax,ecx
+    .ENDIF
+    dec eax
     mov targetRect.Bottom,ax
+
     INVOKE WriteConsoleOutputA,tankOut,frame,frameSize,zeroCoord,ADDR targetRect
 renderDone:
     ret
