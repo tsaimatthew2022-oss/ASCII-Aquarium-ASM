@@ -8,6 +8,11 @@ stone BYTE "   __",0," _/  \_",0,"/______\",0,0
 crabA BYTE "\/ o o \/",0," /(_^_)\",0,0
 crabB BYTE "\/ o o \/",0," \(_^_)/",0,0
 wavePattern BYTE "_.-~~-._"
+; One 16-column wave. Depth is measured down from the first water row.
+swellPattern BYTE "~~-.\-.____.-/.-"
+swellDepth   BYTE 0,0,0,0, 1,1,1,2, 2,2,2,1, 1,1,0,0
+ripplePattern BYTE "~~-.\______/.-~~"
+rippleDepth   BYTE 0,0,0,0, 1,1,1,1, 1,1,1,1, 0,0,0,0
 sandPattern BYTE ".  ,..  '  .  , "
 SAND_LEN EQU ($ - sandPattern)
 bubbleCols   BYTE 15,15,15, 39,39, 61,61,61
@@ -87,7 +92,7 @@ nextDigit:
 DrawCount ENDP
 
 DrawTank PROC USES esi edi ebx
-    LOCAL bed:DWORD, statusRow:DWORD, footer:DWORD, stride:DWORD
+    LOCAL bed:DWORD, statusRow:DWORD, footer:DWORD, stride:DWORD, tilt:SDWORD
     mov eax,viewW
     shl eax,2
     mov stride,eax
@@ -125,8 +130,9 @@ tankWalls:
 
     ; --- Dynamic Physical Water Surface & Seabed ---
     mov esi,tick
-    shr esi,2
-    add esi,swellTicks
+    .IF swellTicks == 0
+        shr esi,2
+    .ENDIF
     xor ebx,ebx
     mov edi,1
 waterAndSand:
@@ -141,38 +147,66 @@ waterAndSand:
     mov eax,edx
     cdq
     idiv ecx
+    mov tilt,eax
 
-    ; Add natural wave crest oscillation
-    mov edx,esi
-    and edx,7
-    .IF edx == 3 || edx == 4
-        dec eax
-    .ENDIF
-
-    ; 2. Draw crest foam on Row 1 or trough/surface on Row 2
+    ; 2. Combine swell/ripple wave profile with physical waveTilt slope
     mov edx,frame
     add edx,stride
     mov ecx,edi
     shl ecx,2
     add edx,ecx                 ; edx points to Row 1, column edi
-    .IF SDWORD PTR eax < 0
+    .IF swellTicks != 0
+        ; Keep the phase moving even while a drag resets swellTicks.
+        mov eax,esi
+        and eax,15
         .IF swellTicks > 6
-            mov ecx,000F005Eh   ; Bright white wave peak '^'
+            movzx ecx,swellDepth[eax]
+            movzx eax,swellPattern[eax]
         .ELSE
-            mov ecx,000B007Eh   ; Bright cyan crest '~'
+            movzx ecx,rippleDepth[eax]
+            movzx eax,ripplePattern[eax]
         .ENDIF
-        mov [edx],ecx
-        add edx,stride          ; Deep blue water fill on Row 2
-        mov DWORD PTR [edx],0001007Eh
-    .ELSEIF SDWORD PTR eax > 0
-        add edx,stride          ; Trough drops to Row 2 '-'
-        mov DWORD PTR [edx],0009002Dh
+        add ecx,tilt
+        .IF SDWORD PTR ecx < 0
+            .IF swellTicks > 6 && al == '~'
+                mov DWORD PTR [edx],000F005Eh   ; Bright white wave peak '^'
+            .ELSE
+                or eax,000F0000h
+                mov [edx],eax
+            .ENDIF
+            add edx,stride                      ; Deep blue water fill on Row 2
+            mov DWORD PTR [edx],0001007Eh
+        .ELSE
+            .IF SDWORD PTR ecx > 3
+                mov ecx,3
+            .ENDIF
+            .IF ecx == 0 && tilt < 0
+                mov ecx,edx
+                add ecx,stride
+                mov DWORD PTR [ecx],0001007Eh
+                xor ecx,ecx
+            .ENDIF
+            imul ecx,stride
+            add edx,ecx
+            or eax,000B0000h
+            mov [edx],eax
+        .ENDIF
     .ELSE
         mov eax,esi
         and eax,7
         movzx eax,wavePattern[eax]
-        or eax,00090000h
-        mov [edx],eax
+        .IF tilt < 0
+            mov DWORD PTR [edx],000B007Eh
+            add edx,stride
+            mov DWORD PTR [edx],0001007Eh
+        .ELSEIF tilt > 0
+            add edx,stride
+            or eax,00090000h
+            mov [edx],eax
+        .ELSE
+            or eax,00090000h
+            mov [edx],eax
+        .ENDIF
     .ENDIF
 
     ; 3. Draw seabed sand
@@ -259,6 +293,19 @@ bubbleLoop:
     mov ecx,72
     div ecx
     add ebx,eax
+
+    ; Shift bubbles horizontally with the water current.
+    mov edx,surgeX
+    imul edx,3
+    add ebx,edx
+
+    ; Keep bubbles inside the tank.
+    .IF SDWORD PTR ebx < 1
+        mov ebx,1
+    .ELSEIF ebx > rightEdge
+        mov ebx,rightEdge
+    .ENDIF
+
     mov eax,floorY
     sub eax,4
     imul eax,edi
