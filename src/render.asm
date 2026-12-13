@@ -8,7 +8,11 @@ stone BYTE "   __",0," _/  \_",0,"/______\",0,0
 crabA BYTE "\/ o o \/",0," /(_^_)\",0,0
 crabB BYTE "\/ o o \/",0," \(_^_)/",0,0
 wavePattern BYTE "_.-~~-._"
-swellPattern BYTE  "^~^^~^~~" 
+; One 16-column wave. Depth is measured down from the first water row.
+swellPattern BYTE "~~-.\-.____.-/.-"
+swellDepth   BYTE 0,0,0,0, 1,1,1,2, 2,2,2,1, 1,1,0,0
+ripplePattern BYTE "~~-.\______/.-~~"
+rippleDepth   BYTE 0,0,0,0, 1,1,1,1, 1,1,1,1, 0,0,0,0
 sandPattern BYTE ".  ,..  '  .  , "
 SAND_LEN EQU ($ - sandPattern)
 bubbleCols   BYTE 15,15,15, 39,39, 61,61,61
@@ -124,24 +128,33 @@ tankWalls:
     INVOKE Stamp,rodNotice,2,statusRow,14
 
     mov esi,tick
-    shr esi,2
-    add esi,swellTicks
+    .IF swellTicks == 0
+        shr esi,2
+    .ENDIF
     xor ebx,ebx
     mov edi,1
 waterAndSand:
+    mov edx,frame
+    add edx,stride
     mov eax,esi
-    and eax,7
-
     .IF swellTicks != 0
-        movzx eax,swellPattern[eax]
+        ; Keep the phase moving even while a drag resets swellTicks.
+        and eax,15
+        .IF swellTicks > 6
+            movzx ecx,swellDepth[eax]
+            movzx eax,swellPattern[eax]
+        .ELSE
+            movzx ecx,rippleDepth[eax]
+            movzx eax,ripplePattern[eax]
+        .ENDIF
+        imul ecx,stride
+        add edx,ecx
         or eax,000B0000h
     .ELSE
+        and eax,7
         movzx eax,wavePattern[eax]
         or eax,00090000h
     .ENDIF
-
-    mov edx,frame
-    add edx,stride
     mov [edx+edi*4],eax
     movzx eax,sandPattern[ebx]
     or eax,00060000h
