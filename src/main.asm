@@ -7,6 +7,8 @@ paused BYTE 0
 cursorOff CONSOLE_CURSOR_INFO <25,0>
 errorMsg BYTE "ASCII Quarium needs an interactive Windows console.",13,10
 ERROR_LEN EQU ($ - errorMsg)
+; One auto-save approximately every 29.4 seconds of unpaused simulation.
+saveIntervalTicks DWORD 0
 
 .data?
 consoleIn DWORD ?
@@ -44,6 +46,9 @@ main PROC
     call UpdateWindow
     test eax,eax
     jz restoreMode
+    ; Load fish growth, positions, catch records and counters if a valid save exists.
+    ; The window is initialized before LoadGame, so positions can be clamped.
+    call LoadGame
     call Render
     test eax,eax
     jz restoreMode
@@ -65,6 +70,11 @@ animate:
         call AdvanceFood
         call AdvanceRod
         call AdvanceFish
+        inc saveIntervalTicks
+        .IF saveIntervalTicks >= 420
+            mov saveIntervalTicks,0
+            call SaveGame
+        .ENDIF
     .ENDIF
     call Render
     test eax,eax
@@ -81,6 +91,8 @@ failed:
     INVOKE WriteFile,eax,ADDR errorMsg,ERROR_LEN,ADDR ioCount,0
     INVOKE ExitProcess,1
 finished:
+    ; Save also when the user exits with Q / Esc, including while paused.
+    call SaveGame
     INVOKE SetConsoleActiveScreenBuffer,originalOut
     INVOKE SetConsoleMode,consoleIn,originalMode
     call FreeFrame
